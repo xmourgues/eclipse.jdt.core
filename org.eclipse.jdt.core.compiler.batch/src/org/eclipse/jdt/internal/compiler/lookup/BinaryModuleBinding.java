@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2017, 2019 GK Software SE, and others.
+ * Copyright (c) 2017, 2026 GK Software SE, and others.
  *
  * This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License 2.0
@@ -14,6 +14,7 @@
 package org.eclipse.jdt.internal.compiler.lookup;
 
 import java.net.URI;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.stream.Stream;
 import org.eclipse.jdt.core.compiler.CharOperation;
@@ -115,24 +116,17 @@ public class BinaryModuleBinding extends ModuleBinding {
 			this.modifiers |= ClassFileConstants.ACC_OPEN;
 		this.tagBits |= module.getTagBits();
 
-		IModuleReference[] requiresReferences = module.requires();
-		this.requires = new ModuleBinding[requiresReferences.length];
-		this.requiresTransitive = new ModuleBinding[requiresReferences.length];
-		int count = 0;
-		int transitiveCount = 0;
-		for (IModuleReference ref : requiresReferences) {
+		for (IModuleReference ref : module.requires()) {
 			ModuleBinding requiredModule = this.environment.getModule(ref.name());
 			if (requiredModule != null) {
-				this.requires[count++] = requiredModule;
+				// Resolving a module (including qualified export targets) may re-enter this binding.
+				// Publish only initialized slots.
+				this.requires = append(this.requires, requiredModule);
 				if (ref.isTransitive())
-					this.requiresTransitive[transitiveCount++] = requiredModule;
+					this.requiresTransitive = append(this.requiresTransitive, requiredModule);
 			}
 			// TODO(SHMOD): handle null case
 		}
-		if (count < this.requires.length)
-			System.arraycopy(this.requires, 0, this.requires = new ModuleBinding[count], 0, count);
-		if (transitiveCount < this.requiresTransitive.length)
-			System.arraycopy(this.requiresTransitive, 0, this.requiresTransitive = new ModuleBinding[transitiveCount], 0, transitiveCount);
 
 		this.unresolvedExports = module.exports();
 		this.unresolvedOpens = module.opens();
@@ -144,6 +138,12 @@ public class BinaryModuleBinding extends ModuleBinding {
 		if ((this.tagBits & TagBits.AnnotationDeprecated) != 0 || this.environment.globalOptions.storeAnnotations) {
 			this.setAnnotations(BinaryTypeBinding.createAnnotations(module.getAnnotations(), this.environment, null), true);
 		}
+	}
+
+	private static ModuleBinding[] append(ModuleBinding[] modules, ModuleBinding module) {
+		ModuleBinding[] result = Arrays.copyOf(modules, modules.length + 1);
+		result[modules.length] = module;
+		return result;
 	}
 
 	private void scanForNullDefaultAnnotation(IBinaryModule binaryModule) {
